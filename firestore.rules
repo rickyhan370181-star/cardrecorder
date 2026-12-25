@@ -1,0 +1,266 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core security primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(val, maxItems, maxItemLen) {
+      return val is list
+        && val.size() <= maxItems
+        && (val.size() == 0 || (val[0] is string && val[0].size() <= maxItemLen));
+    }
+
+    // Relational ownership checks
+    function ownsExhibition(exhibitionId) {
+      return exists(/databases/$(database)/documents/exhibitions/$(exhibitionId))
+        && get(/databases/$(database)/documents/exhibitions/$(exhibitionId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsCard(cardId) {
+      return exists(/databases/$(database)/documents/cards/$(cardId))
+        && get(/databases/$(database)/documents/cards/$(cardId)).data.ownerId == request.auth.uid;
+    }
+
+    // Validation Blueprint: Exhibition
+    function isValidExhibition(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'location', 'startDate', 'endDate',
+          'boothNumber', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'location', 'startDate', 'endDate',
+          'boothNumber', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.name, 1, 120)
+        && isValidString(data.location, 0, 120)
+        && isValidString(data.startDate, 0, 20)
+        && isValidString(data.endDate, 0, 20)
+        && isValidString(data.boothNumber, 0, 40)
+        && isValidString(data.notes, 0, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: BusinessCard
+    function isValidCard(data) {
+      return data.keys().hasAll([
+          'ownerId', 'exhibitionId', 'name', 'company', 'title',
+          'phone', 'email', 'wechat', 'website', 'countryRegion',
+          'boothNumber', 'category', 'intentLevel', 'followUpStatus',
+          'nextFollowUpDate', 'conversationSummary', 'tags',
+          'cardFrontPhotoRef', 'cardBackPhotoRef', 'groupPhotoRefs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'exhibitionId', 'name', 'company', 'title',
+          'phone', 'email', 'wechat', 'website', 'countryRegion',
+          'boothNumber', 'category', 'intentLevel', 'followUpStatus',
+          'nextFollowUpDate', 'conversationSummary', 'tags',
+          'cardFrontPhotoRef', 'cardBackPhotoRef', 'groupPhotoRefs',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.exhibitionId)
+        && isValidString(data.name, 1, 80)
+        && isValidString(data.company, 1, 120)
+        && isValidString(data.title, 0, 80)
+        && isValidString(data.phone, 0, 40)
+        && isValidString(data.email, 0, 120)
+        && isValidString(data.wechat, 0, 80)
+        && isValidString(data.website, 0, 200)
+        && isValidString(data.countryRegion, 0, 80)
+        && isValidString(data.boothNumber, 0, 40)
+        && data.category in ['buyer', 'distributor', 'supplier', 'partner', 'media', 'other']
+        && data.intentLevel in ['A', 'B', 'C']
+        && data.followUpStatus in ['pending', 'sent_info', 'sent_sample', 'quoting', 'closed', 'archived']
+        && isValidString(data.nextFollowUpDate, 0, 20)
+        && isValidString(data.conversationSummary, 0, 4000)
+        && isValidStringList(data.tags, 10, 40)
+        && isValidString(data.cardFrontPhotoRef, 0, 250)
+        && isValidString(data.cardBackPhotoRef, 0, 250)
+        && isValidStringList(data.groupPhotoRefs, 8, 250)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: ConversationNote
+    function isValidNote(data, cardId) {
+      return data.keys().hasAll([
+          'ownerId', 'cardId', 'scenario', 'content', 'highlights',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'cardId', 'scenario', 'content', 'highlights',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.cardId)
+        && data.cardId == cardId
+        && data.scenario in ['booth', 'dinner', 'followup', 'sample', 'other']
+        && isValidString(data.content, 1, 3000)
+        && isValidStringList(data.highlights, 8, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection: exhibitions
+    match /exhibitions/{exhibitionId} {
+      allow get: if isSignedIn()
+        && isValidId(exhibitionId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(exhibitionId)
+        && isValidExhibition(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(exhibitionId)
+        && isValidExhibition(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'location', 'startDate', 'endDate', 'boothNumber', 'notes', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(exhibitionId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Collection: cards (contains client PII - strictly owner-isolated)
+    match /cards/{cardId} {
+      allow get: if isSignedIn()
+        && isValidId(cardId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(cardId)
+        && isValidCard(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ownsExhibition(incoming().exhibitionId);
+
+      allow update: if isVerifiedUser()
+        && isValidId(cardId)
+        && isValidCard(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().followUpStatus != 'archived'
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Update follow-up stage & reminder date
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'followUpStatus', 'nextFollowUpDate', 'updatedAt'
+          ])
+          // Action 2: Update card scans & group photos
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'cardFrontPhotoRef', 'cardBackPhotoRef', 'groupPhotoRefs', 'updatedAt'
+          ])
+          // Action 3: Update conversation summary
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'conversationSummary', 'updatedAt'
+          ])
+          // Action 4: Full profile / categorization edit
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'exhibitionId', 'name', 'company', 'title', 'phone', 'email',
+              'wechat', 'website', 'countryRegion', 'boothNumber', 'category',
+              'intentLevel', 'followUpStatus', 'nextFollowUpDate',
+              'conversationSummary', 'tags', 'cardFrontPhotoRef',
+              'cardBackPhotoRef', 'groupPhotoRefs', 'updatedAt'
+            ])
+            && ownsExhibition(incoming().exhibitionId)
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(cardId)
+        && existing().ownerId == request.auth.uid;
+
+      // Subcollection: conversation timeline notes (Master Gate via parent card)
+      match /notes/{noteId} {
+        allow get: if isSignedIn()
+          && isValidId(cardId)
+          && isValidId(noteId)
+          && existing().ownerId == request.auth.uid
+          && ownsCard(cardId);
+
+        allow list: if isSignedIn()
+          && isValidId(cardId)
+          && resource.data.ownerId == request.auth.uid
+          && ownsCard(cardId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(cardId)
+          && isValidId(noteId)
+          && isValidNote(incoming(), cardId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsCard(cardId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(cardId)
+          && isValidId(noteId)
+          && isValidNote(incoming(), cardId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().cardId == existing().cardId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'scenario', 'content', 'highlights', 'updatedAt'
+          ])
+          && ownsCard(cardId);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(cardId)
+          && isValidId(noteId)
+          && existing().ownerId == request.auth.uid
+          && ownsCard(cardId);
+      }
+    }
+  }
+}

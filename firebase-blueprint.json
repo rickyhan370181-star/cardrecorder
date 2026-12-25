@@ -1,0 +1,284 @@
+{
+  "entities": {
+    "Exhibition": {
+      "title": "Exhibition",
+      "description": "A trade show or business exhibition folder used to organize collected business cards.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the user who owns this exhibition folder.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the trade show or exhibition.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "location": {
+          "type": "string",
+          "description": "City or exhibition hall venue.",
+          "maxLength": 120
+        },
+        "startDate": {
+          "type": "string",
+          "description": "Start date in YYYY-MM-DD format.",
+          "maxLength": 20
+        },
+        "endDate": {
+          "type": "string",
+          "description": "End date in YYYY-MM-DD format.",
+          "maxLength": 20
+        },
+        "boothNumber": {
+          "type": "string",
+          "description": "Exhibitor booth number.",
+          "maxLength": 40
+        },
+        "notes": {
+          "type": "string",
+          "description": "General notes about this exhibition.",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "location",
+        "startDate",
+        "endDate",
+        "boothNumber",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BusinessCard": {
+      "title": "BusinessCard",
+      "description": "A customer business card collected at an exhibition, including categorization, conversation summary, photo references, and follow-up tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "exhibitionId": {
+          "type": "string",
+          "description": "Reference ID of the parent Exhibition document.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Client full name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "company": {
+          "type": "string",
+          "description": "Client company or organization name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "description": "Client job title or role.",
+          "maxLength": 80
+        },
+        "phone": {
+          "type": "string",
+          "description": "Phone or mobile number.",
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "description": "Business email address.",
+          "maxLength": 120
+        },
+        "wechat": {
+          "type": "string",
+          "description": "WeChat, WhatsApp, or instant messenger handle.",
+          "maxLength": 80
+        },
+        "website": {
+          "type": "string",
+          "description": "Company website URL.",
+          "maxLength": 200
+        },
+        "countryRegion": {
+          "type": "string",
+          "description": "Client country, province, or city.",
+          "maxLength": 80
+        },
+        "boothNumber": {
+          "type": "string",
+          "description": "Client booth number or meeting spot.",
+          "maxLength": 40
+        },
+        "category": {
+          "type": "string",
+          "description": "Customer classification.",
+          "enum": ["buyer", "distributor", "supplier", "partner", "media", "other"]
+        },
+        "intentLevel": {
+          "type": "string",
+          "description": "Business intent priority level.",
+          "enum": ["A", "B", "C"]
+        },
+        "followUpStatus": {
+          "type": "string",
+          "description": "Follow-up pipeline stage; archived is a locked terminal state.",
+          "enum": ["pending", "sent_info", "sent_sample", "quoting", "closed", "archived"]
+        },
+        "nextFollowUpDate": {
+          "type": "string",
+          "description": "Scheduled next follow-up date in YYYY-MM-DD format.",
+          "maxLength": 20
+        },
+        "conversationSummary": {
+          "type": "string",
+          "description": "Key summary of discussions held with the customer.",
+          "maxLength": 4000
+        },
+        "tags": {
+          "type": "array",
+          "description": "Up to 10 custom tags describing product interests or attributes."
+        },
+        "cardFrontPhotoRef": {
+          "type": "string",
+          "description": "Reference key or asset path for business card front scan.",
+          "maxLength": 250
+        },
+        "cardBackPhotoRef": {
+          "type": "string",
+          "description": "Reference key or asset path for business card back scan.",
+          "maxLength": 250
+        },
+        "groupPhotoRefs": {
+          "type": "array",
+          "description": "Up to 8 reference keys or asset paths for group photos with the client."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "exhibitionId",
+        "name",
+        "company",
+        "title",
+        "phone",
+        "email",
+        "wechat",
+        "website",
+        "countryRegion",
+        "boothNumber",
+        "category",
+        "intentLevel",
+        "followUpStatus",
+        "nextFollowUpDate",
+        "conversationSummary",
+        "tags",
+        "cardFrontPhotoRef",
+        "cardBackPhotoRef",
+        "groupPhotoRefs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ConversationNote": {
+      "title": "ConversationNote",
+      "description": "An individual timestamped conversation entry attached to a business card.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cardId": {
+          "type": "string",
+          "description": "Parent BusinessCard document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scenario": {
+          "type": "string",
+          "description": "Meeting or follow-up scenario.",
+          "enum": ["booth", "dinner", "followup", "sample", "other"]
+        },
+        "content": {
+          "type": "string",
+          "description": "Detailed conversation notes.",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "highlights": {
+          "type": "array",
+          "description": "Up to 8 topic highlight labels."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "cardId",
+        "scenario",
+        "content",
+        "highlights",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/exhibitions/{exhibitionId}": {
+      "schema": { "$ref": "#/entities/Exhibition" },
+      "description": "User-owned trade show exhibition folders."
+    },
+    "/cards/{cardId}": {
+      "schema": { "$ref": "#/entities/BusinessCard" },
+      "description": "User-owned customer business cards containing PII and follow-up state."
+    },
+    "/cards/{cardId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/ConversationNote" },
+      "description": "Timestamped conversation logs belonging to a specific business card."
+    }
+  }
+}

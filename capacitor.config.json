@@ -1,0 +1,12 @@
+{
+  "appId": "cn.zhanmai.mingpianjia",
+  "appName": "展脉名片夹",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#f8fafc"
+  }
+}

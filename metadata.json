@@ -1,0 +1,6 @@
+{
+  "name": "展脉名片夹 ExpoFolio",
+  "description": "面向参展与商务拓展团队的展会名片夹与客户跟进工作台，支持按展会与意向分类管理名片、记录交谈内容、保存客户合影并一键导出 Excel 表格。",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
