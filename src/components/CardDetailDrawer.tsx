@@ -7,6 +7,7 @@ import {
   Download,
   Edit3,
   Globe,
+  Image as ImageIcon,
   Mail,
   MapPin,
   MessageSquarePlus,
@@ -49,6 +50,7 @@ import {
   deleteLocalNote,
   loadLocalNotesByCard,
 } from '../lib/localStore';
+import { capturePhotoFiles, type PhotoCaptureSource } from '../lib/cameraCapture';
 import { deletePhotoRef, savePhotoFile } from '../lib/photoStore';
 import { downloadVCard } from '../lib/exportExcel';
 import { PhotoFrame } from './PhotoFrame';
@@ -236,8 +238,8 @@ export function CardDetailDrawer({
     }
   };
 
-  const handleAppendGroupPhoto = async (files: FileList | null) => {
-    if (!files || files.length === 0 || isArchived) return;
+  const handleAppendGroupPhoto = async (source: PhotoCaptureSource) => {
+    if (isArchived) return;
     const remaining = FIELD_LIMITS.groupPhotosMaxCount - card.groupPhotoRefs.length;
     if (remaining <= 0) {
       setActionError(`每位客户最多保存 ${FIELD_LIMITS.groupPhotosMaxCount} 张合影照片`);
@@ -246,8 +248,10 @@ export function CardDetailDrawer({
     setUploadingPhoto(true);
     setActionError(null);
     try {
+      const files = await capturePhotoFiles(source, { multiple: source === 'gallery' });
+      if (files.length === 0) return;
       const added: string[] = [];
-      for (const file of Array.from(files).slice(0, remaining)) {
+      for (const file of files.slice(0, remaining)) {
         const ref = await savePhotoFile(file);
         added.push(ref);
       }
@@ -531,17 +535,26 @@ export function CardDetailDrawer({
                 ）
               </h3>
               {!isArchived && (
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer transition-colors whitespace-nowrap">
-                  <Camera className="w-3.5 h-3.5" />
-                  {uploadingPhoto ? '正在保存...' : '追加客户合影'}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => handleAppendGroupPhoto(e.target.files)}
-                  />
-                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={uploadingPhoto}
+                    onClick={() => handleAppendGroupPhoto('camera')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    {uploadingPhoto ? '正在保存...' : '拍照合影'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploadingPhoto}
+                    onClick={() => handleAppendGroupPhoto('gallery')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    相册选择
+                  </button>
+                </div>
               )}
             </div>
 

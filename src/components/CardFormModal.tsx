@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Camera, Image as ImageIcon, Loader2, Plus, ScanText, Trash2, X } from 'lucide-react';
 import {
   CATEGORY_LABELS,
   FIELD_LIMITS,
@@ -12,6 +12,8 @@ import {
   type IntentLevel,
 } from '../types';
 import type { BusinessCardInput } from '../lib/firebase';
+import { capturePhotoFiles, type PhotoCaptureSource } from '../lib/cameraCapture';
+import { recognizeBusinessCard, type ParsedCardFields } from '../lib/cardOcr';
 import { deletePhotoRef, savePhotoFile } from '../lib/photoStore';
 import { PhotoFrame } from './PhotoFrame';
 import { VoiceDictationButton } from './VoiceDictationButton';
@@ -64,12 +66,16 @@ export function CardFormModal({
   const [groupPhotoRefs, setGroupPhotoRefs] = useState<string[]>([]);
 
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
+  const [recognizingOcr, setRecognizingOcr] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setOcrStatus(null);
+    setRecognizingOcr(false);
     setTagDraft('');
     if (editing) {
       setExhibitionId(editing.exhibitionId);
@@ -121,18 +127,73 @@ export function CardFormModal({
 
   if (!open) return null;
 
-  const handleSinglePhotoUpload = async (
+  const applyParsedCardFields = (parsed: ParsedCardFields, overwriteExisting: boolean): number => {
+    let filledCount = 0;
+    const maybeFill = (
+      currentVal: string,
+      nextVal: string | undefined,
+      setter: (v: string) => void,
+      maxLen: number
+    ) => {
+      const cleaned = (nextVal || '').trim().slice(0, maxLen);
+      if (!cleaned) return;
+      if (overwriteExisting || !currentVal.trim()) {
+        setter(cleaned);
+        filledCount += 1;
+      }
+    };
+
+    maybeFill(name, parsed.name, setName, FIELD_LIMITS.cardName);
+    maybeFill(company, parsed.company, setCompany, FIELD_LIMITS.company);
+    maybeFill(title, parsed.title, setTitle, FIELD_LIMITS.title);
+    maybeFill(phone, parsed.phone, setPhone, FIELD_LIMITS.phone);
+    maybeFill(email, parsed.email, setEmail, FIELD_LIMITS.email);
+    maybeFill(wechat, parsed.wechat, setWechat, FIELD_LIMITS.wechat);
+    maybeFill(website, parsed.website, setWebsite, FIELD_LIMITS.website);
+    maybeFill(countryRegion, parsed.countryRegion, setCountryRegion, FIELD_LIMITS.countryRegion);
+    maybeFill(boothNumber, parsed.boothNumber, setBoothNumber, FIELD_LIMITS.boothNumber);
+
+    return filledCount;
+  };
+
+  const runCardOcr = async (source: File | string, overwriteExisting = false) => {
+    setRecognizingOcr(true);
+    setOcrStatus('正在识别名片信息...');
+    setError(null);
+    try {
+      const parsed = await recognizeBusinessCard(source, (msg) => setOcrStatus(msg));
+      const filled = applyParsedCardFields(parsed, overwriteExisting);
+      if (filled > 0) {
+        setOcrStatus(`已自动识别并填入 ${filled} 项客户资料，请核对微调。`);
+      } else if (parsed.rawText.trim()) {
+        setOcrStatus('已识别名片文字，但未匹配到新的空白字段，请手动核对补充。');
+      } else {
+        setOcrStatus('未识别到清晰文字，请尽量平拍并保持光线充足后重试。');
+      }
+    } catch (err) {
+      setOcrStatus(null);
+      setError(err instanceof Error ? err.message : '名片识别失败，请手动输入或重拍');
+    } finally {
+      setRecognizingOcr(false);
+    }
+  };
+
+  const handleCaptureSinglePhoto = async (
     slot: 'front' | 'back',
-    files: FileList | null
+    source: PhotoCaptureSource
   ) => {
-    const file = files?.[0];
-    if (!file) return;
     setUploadingSlot(slot);
     setError(null);
     try {
+      const files = await capturePhotoFiles(source, { multiple: false });
+      const file = files[0];
+      if (!file) return;
       const ref = await savePhotoFile(file);
       if (slot === 'front') setCardFrontPhotoRef(ref);
       else setCardBackPhotoRef(ref);
+      setUploadingSlot(null);
+      // Automatically extract business card details right after shooting/selecting the card
+      await runCardOcr(file, false);
     } catch (err) {
       setError(err instanceof Error ? err.message : '照片处理失败');
     } finally {
@@ -140,8 +201,7 @@ export function CardFormModal({
     }
   };
 
-  const handleGroupPhotosUpload = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+  const handleCaptureGroupPhotos = async (source: PhotoCaptureSource) => {
     const remaining = FIELD_LIMITS.groupPhotosMaxCount - groupPhotoRefs.length;
     if (remaining <= 0) {
       setError(`每位客户最多保存 ${FIELD_LIMITS.groupPhotosMaxCount} 张合影照片`);
@@ -150,7 +210,9 @@ export function CardFormModal({
     setUploadingSlot('group');
     setError(null);
     try {
-      const selected = Array.from(files).slice(0, remaining);
+      const files = await capturePhotoFiles(source, { multiple: source === 'gallery' });
+      if (files.length === 0) return;
+      const selected = files.slice(0, remaining);
       const uploaded: string[] = [];
       for (const file of selected) {
         const ref = await savePhotoFile(file);
@@ -158,7 +220,7 @@ export function CardFormModal({
       }
       setGroupPhotoRefs((prev) => [...prev, ...uploaded]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '合影上传失败');
+      setError(err instanceof Error ? err.message : '合影保存失败');
     } finally {
       setUploadingSlot(null);
     }
@@ -270,24 +332,48 @@ export function CardFormModal({
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
           {/* Section 1: Business Card Scans & Group Photos */}
           <section className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">01. 名片拍照与客户合影</h3>
-              <span className="text-xs text-slate-500">自动压缩保存至本机高速相册</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">01. 名片拍照识别与客户合影</h3>
+              <span className="text-xs text-blue-700 font-medium">
+                拍照/选图后自动识别并填入下方资料
+              </span>
             </div>
+
+            {(recognizingOcr || ocrStatus) && (
+              <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-800">
+                {recognizingOcr ? (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0 text-blue-700" />
+                ) : (
+                  <ScanText className="w-4 h-4 shrink-0 text-blue-700" />
+                )}
+                <span>{ocrStatus || '正在识别名片信息...'}</span>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Card Front */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-600">
-                  <span>名片正面</span>
+                  <span className="font-medium">名片正面（拍照自动识别）</span>
                   {cardFrontPhotoRef && (
-                    <button
-                      type="button"
-                      onClick={() => setCardFrontPhotoRef('')}
-                      className="text-red-600 hover:underline"
-                    >
-                      移除
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        disabled={recognizingOcr}
+                        onClick={() => runCardOcr(cardFrontPhotoRef, true)}
+                        className="inline-flex items-center gap-1 text-blue-700 hover:underline disabled:opacity-50"
+                      >
+                        <ScanText className="w-3.5 h-3.5" />
+                        重新识别
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCardFrontPhotoRef('')}
+                        className="text-red-600 hover:underline"
+                      >
+                        移除
+                      </button>
+                    </div>
                   )}
                 </div>
                 {cardFrontPhotoRef ? (
@@ -297,33 +383,64 @@ export function CardFormModal({
                     className="w-full h-36"
                   />
                 ) : (
-                  <label className="h-36 border border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/40 rounded-lg flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors text-slate-500">
-                    <Camera className="w-5 h-5 text-slate-400" />
-                    <span className="text-xs font-medium text-slate-700">
-                      {uploadingSlot === 'front' ? '正在压缩图片...' : '拍摄或上传名片正面'}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) => handleSinglePhotoUpload('front', e.target.files)}
-                    />
-                  </label>
+                  <div className="h-36 border border-dashed border-slate-300 rounded-lg p-3 flex flex-col items-center justify-center gap-2.5 bg-slate-50/70">
+                    {uploadingSlot === 'front' ? (
+                      <div className="flex items-center gap-2 text-xs text-slate-600">
+                        <Loader2 className="w-4 h-4 animate-spin text-blue-700" />
+                        <span>正在处理名片照片...</span>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2 w-full justify-center">
+                          <button
+                            type="button"
+                            onClick={() => handleCaptureSinglePhoto('front', 'camera')}
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+                          >
+                            <Camera className="w-3.5 h-3.5" />
+                            立即拍照
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCaptureSinglePhoto('front', 'gallery')}
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
+                            相册选择
+                          </button>
+                        </div>
+                        <span className="text-[11px] text-slate-500">
+                          支持离线自动识别姓名、公司、职位与电话
+                        </span>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
 
               {/* Card Back */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-600">
-                  <span>名片反面（可选）</span>
+                  <span className="font-medium">名片反面（可选）</span>
                   {cardBackPhotoRef && (
-                    <button
-                      type="button"
-                      onClick={() => setCardBackPhotoRef('')}
-                      className="text-red-600 hover:underline"
-                    >
-                      移除
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        disabled={recognizingOcr}
+                        onClick={() => runCardOcr(cardBackPhotoRef, false)}
+                        className="inline-flex items-center gap-1 text-blue-700 hover:underline disabled:opacity-50"
+                      >
+                        <ScanText className="w-3.5 h-3.5" />
+                        补充识别
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCardBackPhotoRef('')}
+                        className="text-red-600 hover:underline"
+                      >
+                        移除
+                      </button>
+                    </div>
                   )}
                 </div>
                 {cardBackPhotoRef ? (
@@ -333,39 +450,68 @@ export function CardFormModal({
                     className="w-full h-36"
                   />
                 ) : (
-                  <label className="h-36 border border-dashed border-slate-300 hover:border-blue-500 hover:bg-blue-50/40 rounded-lg flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors text-slate-500">
-                    <Upload className="w-5 h-5 text-slate-400" />
-                    <span className="text-xs font-medium text-slate-700">
-                      {uploadingSlot === 'back' ? '正在压缩图片...' : '上传名片反面或二维码'}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) => handleSinglePhotoUpload('back', e.target.files)}
-                    />
-                  </label>
+                  <div className="h-36 border border-dashed border-slate-300 rounded-lg p-3 flex flex-col items-center justify-center gap-2.5 bg-slate-50/70">
+                    {uploadingSlot === 'back' ? (
+                      <div className="flex items-center gap-2 text-xs text-slate-600">
+                        <Loader2 className="w-4 h-4 animate-spin text-blue-700" />
+                        <span>正在处理名片照片...</span>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-2 w-full justify-center">
+                          <button
+                            type="button"
+                            onClick={() => handleCaptureSinglePhoto('back', 'camera')}
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap"
+                          >
+                            <Camera className="w-3.5 h-3.5" />
+                            拍反面
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCaptureSinglePhoto('back', 'gallery')}
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
+                            相册选择
+                          </button>
+                        </div>
+                        <span className="text-[11px] text-slate-500">
+                          可补充识别英文面或二维码信息
+                        </span>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
 
             {/* Client Group Photos */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-medium text-slate-700">
                   与客户合影照片（{groupPhotoRefs.length} / {FIELD_LIMITS.groupPhotosMaxCount}）
                 </span>
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg cursor-pointer transition-colors whitespace-nowrap">
-                  <Camera className="w-3.5 h-3.5" />
-                  {uploadingSlot === 'group' ? '处理中...' : '添加客户合影'}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="sr-only"
-                    onChange={(e) => handleGroupPhotosUpload(e.target.files)}
-                  />
-                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={uploadingSlot === 'group'}
+                    onClick={() => handleCaptureGroupPhotos('camera')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    {uploadingSlot === 'group' ? '处理中...' : '拍照合影'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploadingSlot === 'group'}
+                    onClick={() => handleCaptureGroupPhotos('gallery')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5" />
+                    相册选择
+                  </button>
+                </div>
               </div>
               {groupPhotoRefs.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

@@ -28,7 +28,7 @@ export function LoginScreen({ onUseLocalMode }: LoginScreenProps) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
+    <div className="min-h-screen bg-slate-50 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <header className="w-full max-w-7xl mx-auto px-6 lg:px-10 py-5 flex items-center justify-between gap-8 border-b border-slate-200/80">
         <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
           <div className="w-8 h-8 rounded-lg bg-blue-700 text-white flex items-center justify-center">

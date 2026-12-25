@@ -945,42 +945,44 @@ function ExpoFolioApp() {
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Bar Contract: Breadcrumb on left + 2 primary action buttons on right */}
-        <header className="sticky top-0 z-20 h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 -ml-1 rounded-lg text-slate-600 hover:bg-slate-100"
-              aria-label="打开导航菜单"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="hidden sm:inline text-slate-400 whitespace-nowrap">展脉名片夹</span>
-              <span className="hidden sm:inline text-slate-300" aria-hidden="true">
-                /
-              </span>
-              <h1 className="font-semibold text-slate-900 truncate">{breadcrumbCurrent}</h1>
+        <header className="sticky top-0 z-20 pt-[env(safe-area-inset-top)] bg-white border-b border-slate-200">
+          <div className="min-h-16 px-4 sm:px-8 py-2.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden p-2.5 -ml-1 rounded-lg text-slate-600 hover:bg-slate-100 active:bg-slate-200"
+                aria-label="打开导航菜单"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-2 text-sm min-w-0">
+                <span className="hidden sm:inline text-slate-400 whitespace-nowrap">展脉名片夹</span>
+                <span className="hidden sm:inline text-slate-300" aria-hidden="true">
+                  /
+                </span>
+                <h1 className="font-semibold text-slate-900 truncate">{breadcrumbCurrent}</h1>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setExportModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-slate-600" />
-              <span>导出 Excel</span>
-            </button>
-            <button
-              type="button"
-              onClick={openNewCardModal}
-              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              <span>录入名片</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setExportModalOpen(true)}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 active:bg-slate-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-slate-600" />
+                <span>导出 Excel</span>
+              </button>
+              <button
+                type="button"
+                onClick={openNewCardModal}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 active:bg-blue-900 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>录入名片</span>
+              </button>
+            </div>
           </div>
         </header>
 

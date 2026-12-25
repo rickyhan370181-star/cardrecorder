@@ -1,5 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Mic, MicOff } from 'lucide-react';
+
+interface VoiceInputNativePlugin {
+  startVoiceInput(): Promise<{
+    text: string;
+    cancelled?: boolean;
+    noSpeech?: boolean;
+  }>;
+  stopVoiceInput(): Promise<void>;
+}
+
+const VoiceInputNative = registerPlugin<VoiceInputNativePlugin>('VoiceInput');
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -48,7 +60,50 @@ export function VoiceDictationButton({ onTranscript, disabled }: VoiceDictationB
     };
   }, []);
 
-  const toggleDictation = () => {
+  const toggleDictation = async () => {
+    // 1. Native Android APK path: use phone's built-in Chinese speech recognizer (no Google Web Speech dependency)
+    if (Capacitor.isNativePlatform()) {
+      if (listening) {
+        try {
+          await VoiceInputNative.stopVoiceInput();
+        } catch {
+          // ignore
+        }
+        setListening(false);
+        return;
+      }
+
+      setStatusMessage('正在听取语音...');
+      setListening(true);
+      try {
+        const res = await VoiceInputNative.startVoiceInput();
+        setListening(false);
+        if (res.text && res.text.trim()) {
+          onTranscript(res.text.trim());
+          setStatusMessage(null);
+        } else if (res.noSpeech) {
+          setStatusMessage('未听到说话声，请靠近麦克风再试');
+        } else {
+          setStatusMessage(null);
+        }
+      } catch (err) {
+        setListening(false);
+        const code = (err as { code?: string })?.code ?? '';
+        const msg = err instanceof Error ? err.message : String(err);
+        if (code === 'permission-denied') {
+          setStatusMessage('未获得麦克风权限，请在手机设置中开启录音权限');
+        } else if (code === 'network') {
+          setStatusMessage('系统语音服务联网失败，可直接使用输入法键盘的麦克风按钮语音输入');
+        } else if (code === 'no-recognizer' || msg.includes('no-recognizer')) {
+          setStatusMessage('手机未开启系统语音引擎，请直接点下方输入框用输入法键盘麦克风语音输入');
+        } else {
+          setStatusMessage('语音识别暂不可用，可直接使用输入法键盘的麦克风按钮语音输入');
+        }
+      }
+      return;
+    }
+
+    // 2. Web / PWA path: Web Speech API with accurate error messages
     if (listening && recognitionRef.current) {
       recognitionRef.current.stop();
       setListening(false);
@@ -62,7 +117,7 @@ export function VoiceDictationButton({ onTranscript, disabled }: VoiceDictationB
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
 
     if (!SpeechRec) {
-      setStatusMessage('当前浏览器暂不支持语音转文字，请改用支持语音输入的浏览器');
+      setStatusMessage('当前浏览器不支持网页语音转文字，可直接使用输入法键盘上的麦克风语音输入');
       return;
     }
 
@@ -85,9 +140,20 @@ export function VoiceDictationButton({ onTranscript, disabled }: VoiceDictationB
       }
     };
 
-    recognition.onerror = () => {
+    recognition.onerror = (event: { error?: string }) => {
       setListening(false);
-      setStatusMessage('语音识别已中断，请检查麦克风权限');
+      const errCode = event?.error || '';
+      if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+        setStatusMessage('浏览器未允许麦克风或语音服务，请检查浏览器权限设置');
+      } else if (errCode === 'network') {
+        setStatusMessage('浏览器语音服务连接失败（国内网络受限），请直接用手机输入法键盘麦克风输入');
+      } else if (errCode === 'no-speech') {
+        setStatusMessage('未检测到说话声音，请靠近麦克风重试');
+      } else if (errCode === 'audio-capture') {
+        setStatusMessage('未检测到可用的麦克风设备');
+      } else if (errCode !== 'aborted') {
+        setStatusMessage('网页语音服务暂不可用，可直接用输入法键盘上的麦克风语音输入');
+      }
     };
 
     recognition.onend = () => {
@@ -99,13 +165,13 @@ export function VoiceDictationButton({ onTranscript, disabled }: VoiceDictationB
       recognition.start();
       setListening(true);
     } catch {
-      setStatusMessage('无法启动麦克风语音速记');
+      setStatusMessage('无法启动语音速记，可直接使用输入法键盘上的麦克风');
       setListening(false);
     }
   };
 
   return (
-    <div className="inline-flex items-center gap-2">
+    <div className="inline-flex flex-wrap items-center gap-2">
       <button
         type="button"
         disabled={disabled}

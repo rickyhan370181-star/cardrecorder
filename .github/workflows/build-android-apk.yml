@@ -43,8 +43,7 @@ jobs:
 
       - name: Sync Capacitor Android
         run: |
-          if [ ! -f "android/gradle/wrapper/gradle-wrapper.jar" ]; then
-            rm -rf android
+          if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
@@ -52,9 +51,13 @@ jobs:
       - name: Build APK
         working-directory: android
         run: |
-          sed -i 's/\r$//' gradlew
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          if [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            sed -i 's/\r$//' gradlew
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon
+          else
+            gradle assembleDebug --no-daemon
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
